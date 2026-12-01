@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kelvin×4 Thermal Super-Resolution</title>
+<meta name="description" content="Landsat thermal imagery super-resolved from 100 m to 25 m: research demonstrator and product concept.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@200..700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<meta property="og:title" content="Kelvin×4: Landsat thermal at 25 m">
+<meta property="og:description" content="Landsat thermal imagery super-resolved from 100 m to 25 m. Research demonstrator, University of Surrey.">
+<meta property="og:image" content="assets/LST/hc.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.35'%3E%3Cstop offset='0' stop-color='%23fcffa4'/%3E%3Cstop offset='.35' stop-color='%23f98c0a'/%3E%3Cstop offset='.65' stop-color='%23ba3655'/%3E%3Cstop offset='1' stop-color='%231f0c48'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+html, body { margin: 0; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<style>
+/* Layout: a dark instrument console floating over a live heat field (canvas, reacts to the cursor).
+   Order follows what a visitor wants: see it work (demo) -> where the data comes from -> try the service
+   -> evidence (results, research, explainability) -> why it matters -> what's next. */
+:root {
+  color-scheme: dark;
+  --bg: #08060d;
+  --surface: #130c19;
+  --surface-2: #1d1426;
+  --glass: rgba(19, 12, 25, .72);
+  --line: #2e2338;
+  --line-2: #3d2f49;
+  --fg: #f4ece0;
+  --muted: #ab9fb0;
+  --faint: #716579;
+  --heat: #ff8a1f;
+  --glow: #fcd25a;
+  --paper: #f6f1ea;
+  --ink: #1a1220;
+  --s-m2: #338ced; --s-h: #e76624; --s-b: #00a888; --s-i: #9887ef;
+  --ok: #3fb26b; --warn: #d9a400; --bad: #e5484d;
+  --ramp: linear-gradient(90deg, #000004, #1f0c48, #550f6d, #88226a, #ba3655, #e35933, #f98c0a, #f9c932, #fcffa4);
+  --ramp-hot: linear-gradient(90deg, #e35933, #f98c0a 45%, #f9c932 75%, #fcffa4);
+  --f-display: "Outfit", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --wrap: 1200px;
+  --gut-l: max(16px, env(safe-area-inset-left, 0px));
+  --gut-r: max(16px, env(safe-area-inset-right, 0px));
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+a { color: var(--glow); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding-left: var(--gut-l); padding-right: var(--gut-r); }
+.mono { font-family: var(--f-mono); }
+.eyebrow { font-family: var(--f-mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--heat); }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; }
+h2 { font-size: clamp(32px, 4.6vw, 56px); font-weight: 300; line-height: 1.04; letter-spacing: -.025em; }
+h2 em { font-style: normal; font-weight: 500; background: var(--ramp-hot); -webkit-background-clip: text; background-clip: text; color: transparent; }
+h3 { font-size: 20px; font-weight: 500; line-height: 1.25; letter-spacing: -.01em; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 18px; max-width: 62ch; }
+main, footer { position: relative; z-index: 1; }
+section { padding-block: clamp(72px, 10vw, 128px); border-top: 1px solid var(--line); }
+.sec-head { display: grid; gap: 16px; margin-bottom: 44px; max-width: 800px; }
+
+/* live heat field */
+#heat { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: .55; pointer-events: none; }
+.veil { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 10%, transparent 30%, #08060d 95%); }
+
+/* top bar */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: rgba(8, 6, 13, .72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 24px; height: 58px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--f-display); font-weight: 500; font-size: 19px; color: var(--fg); text-decoration: none; letter-spacing: -.01em; white-space: nowrap; }
+.brand i { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fcffa4, #f98c0a 35%, #ba3655 60%, #1f0c48 85%); box-shadow: 0 0 18px #f98c0a88; }
+.nav { display: flex; gap: 4px; margin-left: auto; min-width: 0; }
+.nav a { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; padding: 6px 10px; border-radius: 999px; transition: color .2s, background .2s; }
+.nav a:hover { color: var(--fg); }
+.nav a.on { color: var(--fg); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--heat); }
+@media (max-width: 980px) { .nav { display: none; } }
+.progress { position: absolute; left: 0; bottom: -1px; height: 2px; width: var(--prog, 0%); background: var(--ramp-hot); }
+
+/* hero */
+.hero { position: relative; overflow: hidden; min-height: min(88vh, 860px); display: flex; align-items: flex-end; border-top: 0; padding-block: 0; isolation: isolate; cursor: ew-resize; }
+.hero-bg { position: absolute; inset: 0; z-index: -2; }
+.hero-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero-bg .lo { image-rendering: pixelated; }
+.hero-bg .hi { clip-path: inset(0 0 0 var(--cut, 50%)); }
+.hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(8,6,13,.35) 0%, rgba(8,6,13,0) 28%, rgba(8,6,13,.8) 68%, #08060d 100%), linear-gradient(90deg, rgba(8,6,13,.85) 0%, rgba(8,6,13,0) 62%); }
+.hero-scan { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; margin-left: -1px; background: #fcffa4; box-shadow: 0 0 26px 6px rgba(249,140,10,.65); z-index: 0; pointer-events: none; }
+.hero-tag { position: absolute; top: 18px; font-family: var(--f-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 5px 9px; background: rgba(8,6,13,.8); border: 1px solid rgba(255,255,255,.14); color: var(--fg); z-index: 0; pointer-events: none; }
+.hero-tag.l { left: var(--gut-l); } .hero-tag.r { right: var(--gut-r); }
+.hero .wrap { position: relative; z-index: 1; width: 100%; padding-block: 140px 60px; display: grid; gap: 24px; cursor: auto; }
+.hero h1 { font-size: clamp(48px, 8.8vw, 124px); font-weight: 200; line-height: .95; letter-spacing: -.045em; max-width: 12ch; }
+.hero h1 b { font-weight: 500; background: var(--ramp-hot); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .lede { color: #e9dfd2; max-width: 52ch; }
+.hint { font: 12px var(--f-mono); color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.hint i { width: 26px; height: 2px; background: var(--ramp-hot); display: inline-block; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); max-width: 920px; }
+.kpi { background: rgba(8,6,13,.86); padding: 16px 18px; display: grid; gap: 2px; }
+.kpi b { font-family: var(--f-display); font-size: 32px; font-weight: 300; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kpi span { font-size: 13px; color: var(--muted); line-height: 1.35; }
+@media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi b { font-size: 26px; } }
+.ctas { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { font: 600 15px var(--f-body); color: var(--ink); background: var(--glow); border: 0; padding: 12px 18px; border-radius: 999px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+.btn:hover { background: #ffe07e; }
+.btn.ghost { background: rgba(8,6,13,.6); color: var(--fg); border: 1px solid var(--line-2); }
+.btn.ghost:hover { border-color: var(--heat); }
+.btn[disabled] { opacity: .5; cursor: default; }
+
+/* heat-reactive surfaces */
+.hot { position: relative; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); --mx: 50%; --my: 50%; }
+.hot::before { content: ""; position: absolute; inset: -1px; padding: 1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s;
+  background: radial-gradient(240px circle at var(--mx) var(--my), #fcd25a, #f98c0a 25%, #ba3655 50%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.hot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(420px circle at var(--mx) var(--my), rgba(249,140,10,.13), rgba(186,54,85,.06) 40%, transparent 70%); }
+.hot:hover::before, .hot:hover::after, .hot:focus-within::before { opacity: 1; }
+.hot > * { position: relative; z-index: 1; }
+
+/* reveal on scroll (only for elements that start below the fold) */
+.rv { transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+.rv.pre { opacity: .15; transform: translateY(28px); }
+@media (prefers-reduced-motion: reduce) { .rv, .rv.pre { opacity: 1; transform: none; transition: none; } }
+
+/* demo bench */
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+@media (max-width: 960px) { .bench { grid-template-columns: 1fr; } }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tab { font: 500 14px var(--f-body); color: var(--muted); background: rgba(8,6,13,.6); border: 1px solid var(--line); padding: 8px 14px; cursor: pointer; border-radius: 999px; }
+.tab[aria-selected="true"] { color: var(--ink); background: var(--glow); border-color: var(--glow); }
+.viewer { position: relative; aspect-ratio: 1 / 1; max-width: 100%; background: #000; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; border: 1px solid var(--line); box-shadow: 0 30px 80px -30px rgba(249,140,10,.35); }
+.viewer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.viewer.zoomed img { image-rendering: pixelated; }
+.viewer .ir { clip-path: inset(0 0 0 var(--split, 50%)); }
+.split-line { position: absolute; top: 0; bottom: 0; left: var(--split, 50%); width: 2px; margin-left: -1px; background: #fcffa4; box-shadow: 0 0 14px #f98c0a; pointer-events: none; }
+.handle { position: absolute; top: 50%; left: var(--split, 50%); width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(8,6,13,.9); border: 2px solid #fcffa4; display: grid; place-items: center; color: #fcffa4; font: 600 15px var(--f-mono); box-shadow: 0 0 22px rgba(249,140,10,.7); }
+.vlabel { position: absolute; top: 10px; font: 500 12px var(--f-mono); padding: 4px 8px; background: rgba(8,6,13,.86); border: 1px solid rgba(255,255,255,.15); color: var(--fg); pointer-events: none; max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vlabel.l { left: 10px; } .vlabel.r { right: 10px; }
+.real { position: absolute; left: 10px; bottom: 10px; font: 500 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; padding: 5px 9px; background: rgba(8,6,13,.86); border: 1px solid rgba(63,178,107,.5); color: #8fe0ab; display: flex; align-items: center; gap: 7px; pointer-events: none; }
+.real::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.transect { position: absolute; height: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6); pointer-events: none; }
+.transect::before, .transect::after { content: ""; position: absolute; top: -4px; width: 2px; height: 10px; background: #fff; }
+.transect::before { left: 0; } .transect::after { right: 0; }
+.scale { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 12px; font: 12px var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.scale i { height: 10px; background: var(--ramp); display: block; }
+.side { display: grid; gap: 16px; }
+.ctrl { display: grid; gap: 6px; }
+.ctrl label, .lbl { font: 500 12px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ctrl select, .ctrl input { font: 15px var(--f-body); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(8,6,13,.6); }
+.seg button { font: 500 13px var(--f-body); background: transparent; color: var(--muted); border: 0; padding: 9px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--heat); }
+.note { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.panel { padding: 18px; display: grid; gap: 12px; border-radius: 10px; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.presets button { font: 13px var(--f-body); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; cursor: pointer; }
+.presets button:hover { border-color: var(--heat); }
+.source { display: grid; gap: 8px; font-size: 13px; }
+.source dl { margin: 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 10px; }
+.source dt { font: 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding-top: 2px; }
+.source dd { margin: 0; color: var(--fg); }
+
+/* charts */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--muted); font: 11px var(--f-mono); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { stroke: var(--faint); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend i.line { height: 3px; border-radius: 2px; }
+.tip { position: absolute; pointer-events: none; background: rgba(8,6,13,.96); border: 1px solid var(--line-2); padding: 8px 10px; font: 12px var(--f-mono); color: var(--fg); white-space: nowrap; z-index: 3; font-variant-numeric: tabular-nums; }
+.tip b { font-weight: 500; color: var(--glow); }
+.cards2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+@media (max-width: 860px) { .cards2 { grid-template-columns: 1fr; } }
+.card { padding: 24px; display: grid; gap: 12px; align-content: start; min-width: 0; border-radius: 12px; }
+.card .sub { color: var(--muted); font-size: 14px; }
+details.numbers { font-size: 14px; color: var(--muted); }
+details.numbers summary { cursor: pointer; color: var(--fg); font-size: 13px; }
+.tbl { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font: 13px var(--f-mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+
+/* data */
+.regions { display: grid; gap: 9px; }
+.region { display: grid; grid-template-columns: 150px minmax(0, 1fr) 64px; gap: 12px; align-items: center; font-size: 14px; }
+.region .bar { display: flex; height: 14px; gap: 2px; }
+.region .bar i { display: block; height: 100%; transform-origin: left; transition: transform 1s cubic-bezier(.2,.7,.2,1); }
+.regions.pre .bar i { transform: scaleX(0); }
+.region .bar i:first-child { border-radius: 3px 0 0 3px; } .region .bar i:last-child { border-radius: 0 3px 3px 0; }
+.region .n { font: 12px var(--f-mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .region { grid-template-columns: 104px minmax(0, 1fr) 50px; font-size: 13px; } }
+.sheet { display: block; width: 100%; height: auto; border-radius: 6px; }
+figure { margin: 0; display: grid; gap: 10px; }
+figcaption { font-size: 13px; color: var(--muted); }
+.print { background: var(--paper); padding: 10px; border-radius: 6px; }
+.print img { display: block; width: 100%; height: auto; }
+
+/* portal */
+.portal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-radius: 14px; overflow: hidden; }
+@media (max-width: 900px) { .portal { grid-template-columns: 1fr; } }
+.portal .form { padding: 26px; display: grid; gap: 16px; border-right: 1px solid var(--line); align-content: start; }
+@media (max-width: 900px) { .portal .form { border-right: 0; border-bottom: 1px solid var(--line); } }
+.portal .out { padding: 26px; display: grid; gap: 16px; align-content: start; }
+.portal .form .btn { justify-self: start; }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 460px) { .row2 { grid-template-columns: 1fr; } }
+.aoi-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.aoi-pick button { position: relative; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; cursor: pointer; background: #000; aspect-ratio: 1; }
+.aoi-pick button img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; opacity: .8; transition: opacity .2s; }
+.aoi-pick button span { position: absolute; left: 0; right: 0; bottom: 0; font: 11px var(--f-mono); color: var(--fg); background: rgba(8,6,13,.82); padding: 4px 6px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aoi-pick button[aria-pressed="true"] { border-color: var(--glow); }
+.aoi-pick button[aria-pressed="true"] img, .aoi-pick button:hover img { opacity: 1; }
+.quota { display: flex; justify-content: space-between; font: 12px var(--f-mono); color: var(--muted); }
+.meter { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ramp-hot); transition: width .6s; }
+.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.jobs li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; color: var(--faint); }
+.jobs li .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; }
+.jobs li.on { color: var(--fg); } .jobs li.on .dot { border-color: var(--heat); border-top-color: transparent; animation: spin .8s linear infinite; }
+.jobs li.done { color: var(--fg); } .jobs li.done .dot { background: var(--ok); border-color: var(--ok); }
+.jobs li small { font: 11px var(--f-mono); color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.result { display: grid; gap: 10px; }
+.result .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.result .pair figure { gap: 4px; }
+.result .pair img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: 6px; }
+.result .pair img.px { image-rendering: pixelated; }
+.result .files { display: flex; flex-wrap: wrap; gap: 6px; }
+.result .files span { font: 12px var(--f-mono); color: var(--fg); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 10px; }
+.concept { font: 11px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line-2); padding: 3px 9px; border-radius: 999px; justify-self: start; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 900px) { .three { grid-template-columns: 1fr; } }
+
+/* timeline */
+.timeline { display: grid; position: relative; }
+.step { display: grid; grid-template-columns: 130px minmax(0, 1fr) 160px; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.step .code { font-family: var(--f-display); font-weight: 200; font-size: 44px; letter-spacing: -.03em; line-height: 1; color: var(--fg); }
+.step .code small { display: block; font: 500 11px var(--f-mono); letter-spacing: .12em; color: var(--faint); margin-top: 10px; text-transform: uppercase; }
+.step .body { display: grid; gap: 6px; }
+.step .body p { color: var(--muted); }
+.step .res { font: 13px var(--f-mono); color: var(--muted); text-align: right; display: grid; gap: 6px; justify-items: end; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; border: 1px solid currentColor; }
+.chip.base { color: var(--s-m2); } .chip.drop { color: var(--faint); } .chip.keep { color: var(--ok); } .chip.best { color: var(--glow); } .chip.run { color: var(--heat); }
+.chip.run::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .chip.run::before, .jobs li.on .dot { animation: none; } }
+@media (max-width: 720px) { .step { grid-template-columns: 1fr; gap: 10px; } .step .res { text-align: left; justify-items: start; } }
+
+/* why */
+.why { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.why .card { border-top: 2px solid var(--heat); }
+.why p { color: var(--muted); font-size: 15px; }
+@media (max-width: 900px) { .why { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .why { grid-template-columns: 1fr; } }
+.road ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; display: grid; gap: 6px; }
+
+footer { border-top: 1px solid var(--line); padding-block: 44px 60px; color: var(--muted); font-size: 14px; background: rgba(8,6,13,.7); }
+footer .credits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 760px) { footer .credits { grid-template-columns: 1fr; } }
+footer b { color: var(--fg); font-weight: 600; display: block; }
+</style>
+</head>
+<body>
+<canvas id="heat" aria-hidden="true"></canvas>
+<div class="veil" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><i></i>Kelvin×4</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#demo">Live demo</a>
+      <a href="#data">Data</a>
+      <a href="#portal">Try the service</a>
+      <a href="#results">Results</a>
+      <a href="#journey">Research</a>
+      <a href="#xai">Explainability</a>
+      <a href="#why">Why 25 m</a>
+      <a href="#roadmap">Roadmap</a>
+    </nav>
+  </div>
+  <span class="progress" id="progress"></span>
+</header>
+
+<section class="hero" id="top">
+  <div class="hero-bg" aria-hidden="true">
+    <img class="lo" src="assets/LST/input.webp" alt="">
+    <img class="hi" src="assets/LST/ic.webp" alt="">
+  </div>
+  <div class="hero-scan" aria-hidden="true"></div>
+  <span class="hero-tag l" aria-hidden="true">Landsat · 100 m</span>
+  <span class="hero-tag r" aria-hidden="true">Kelvin×4 · 25 m</span>
+  <div class="wrap">
+    <span class="eyebrow">Landsat 8/9 thermal · ×4 super-resolution</span>
+    <h1>See heat at <b>field scale.</b></h1>
+    <p class="lede">Landsat measures surface heat every 8 days at 100 m. Kelvin×4 turns those images into 25 m thermal maps, and checks that every sharpened map still matches what the satellite measured.</p>
+    <span class="hint"><i></i>Move across the image to compare 100 m and 25 m</span>
+    <div class="kpis">
+      <div class="kpi"><b>100→25 m</b><span>pixel size, 16× more pixels</span></div>
+      <div class="kpi"><b data-count="7.3" data-prefix="+" data-dec="1">+7.3</b><span>edge sharpness over bicubic (m-2: +4.3)</span></div>
+      <div class="kpi"><b data-count="2.9" data-suffix="×" data-dec="1">2.9×</b><span>closer to the measured image than m-2</span></div>
+      <div class="kpi"><b data-count="11" data-dec="0">11</b><span>new world regions in the training set</span></div>
+    </div>
+    <div class="ctas"><a class="btn" href="#demo">Open the live demo</a><a class="btn ghost" href="#portal">Try the service</a></div>
+  </div>
+</section>
+
+<main>
+<section id="demo">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Live demo · real model outputs</span>
+      <h2>Drag across the image <em>to compare</em></h2>
+      <p class="lede">Three real Landsat crops, each 32 × 32 km. Put any input or model on either side. Every image in a scene shares one colour scale, so what you see is a real difference.</p>
+    </div>
+    <div class="bench rv">
+      <div>
+        <div class="tabs" role="tablist" aria-label="Scene" id="sceneTabs"></div>
+        <div class="viewer" id="viewer" aria-label="Comparison viewer">
+          <img class="il" id="imgL" alt="">
+          <img class="ir" id="imgR" alt="">
+          <div class="transect" id="transect" hidden></div>
+          <div class="split-line"></div>
+          <div class="handle" id="handle" role="slider" tabindex="0" aria-label="Comparison divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">⇔</div>
+          <span class="vlabel l" id="labL"></span>
+          <span class="vlabel r" id="labR"></span>
+          <span class="real">Real data · not a rendering</span>
+        </div>
+        <div class="scale"><span id="scLo"></span><i></i><span id="scHi"></span></div>
+      </div>
+      <div class="side">
+        <div class="ctrl">
+          <span class="lbl">View</span>
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" id="vFull" aria-pressed="true">Full scene · 32 km</button>
+            <button type="button" id="vZoom" aria-pressed="false">Zoom · 6.4 km</button>
+          </div>
+        </div>
+        <div class="ctrl"><label for="selL">Left side</label><select id="selL"></select></div>
+        <div class="ctrl"><label for="selR">Right side</label><select id="selR"></select></div>
+        <div class="panel hot">
+          <span class="lbl">Quick comparisons</span>
+          <div class="presets">
+            <button type="button" data-l="input" data-r="hc">Satellite vs ours</button>
+            <button type="button" data-l="m2" data-r="h">m-2 vs H</button>
+            <button type="button" data-l="bicubic" data-r="m2">Bicubic vs m-2</button>
+            <button type="button" data-l="m2c" data-r="hc">Both corrected</button>
+          </div>
+        </div>
+        <div class="panel hot source">
+          <span class="lbl">Where this image comes from</span>
+          <dl id="sourceList"></dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="card hot rv" style="margin-top:28px">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline">
+        <h3>Temperature along a 1.6 km line</h3>
+        <span class="note">The line appears on the image in zoom view</span>
+      </div>
+      <p class="sub">A sharper model makes the step between two fields steeper without overshooting it. The 100 m input is a staircase; bicubic smooths it; the models rebuild the edge.</p>
+      <div class="legend" id="profLegend"></div>
+      <div class="chart" id="profChart"></div>
+    </div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Data · Landsat Collection 2 · USGS</span>
+      <h2>Real satellite data, <em>eleven regions</em>, screened</h2>
+      <p class="lede">Nothing on this page is illustrated or retouched. Every thermal image is a model output on real Landsat 8/9 data; only a colour scale is applied. For training, cloud-free summer scenes were cut into 256-pixel patches and checked automatically.</p>
+    </div>
+    <div class="cards2">
+      <div class="card hot rv">
+        <h3>Automatic screening by region</h3>
+        <div class="legend"><span><i style="background:var(--ok)"></i>Kept</span><span><i style="background:var(--warn)"></i>Flagged for review</span><span><i style="background:var(--bad)"></i>Rejected</span></div>
+        <div class="regions" id="regions"></div>
+        <p class="note" id="regionTotal"></p>
+      </div>
+      <figure class="card hot rv">
+        <img class="sheet" src="assets/training_sheet_1.webp" alt="Contact sheet of screened Landsat training patches">
+        <figcaption>Part of a review sheet: numbered patches a person can scan in a minute and strike out. Patches are rejected for missing data, cloud or saturation, and flagged for stripes or noise.</figcaption>
+      </figure>
+    </div>
+    <div class="three" style="margin-top:22px">
+      <div class="card hot rv"><span class="lbl">Source</span><h3>USGS Landsat Collection 2</h3><p class="sub">Band 10 and 11 thermal data from Landsat 8 and 9, read from public cloud archives.</p></div>
+      <div class="card hot rv"><span class="lbl">The real 100 m signal</span><h3>Averaged back to the sensor grid</h3><p class="sub">USGS delivers thermal bands on a 30 m grid, though the sensor sees about 100 m. We average back to 100 m first, so the model starts from what the instrument resolved.</p></div>
+      <div class="card hot rv"><span class="lbl">Kept apart</span><h3>Test areas never trained on</h3><p class="sub">The crops in the demo were held out of training, and the surface-temperature scene was never seen by any model.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="portal">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Try the service · concept preview</span>
+      <h2>From an area on a map <em>to a 25 m GeoTIFF</em></h2>
+      <p class="lede">The service we are designing: a registered user picks an area and a date, the server fetches the Landsat scene, super-resolves it, and returns a download with an uncertainty layer. Try the flow below; the previews are real outputs computed earlier.</p>
+    </div>
+    <div class="portal hot rv">
+      <form class="form" id="orderForm">
+        <span class="concept">Concept preview · no new processing runs here</span>
+        <div class="ctrl"><span class="lbl">Area of interest</span>
+          <div class="aoi-pick" id="aoiPick">
+            <button type="button" data-k="LST" aria-pressed="true"><img src="assets/LST/input.webp" alt=""><span>Unseen scene</span></button>
+            <button type="button" data-k="B10" aria-pressed="false"><img src="assets/B10/input.webp" alt=""><span>Test area B10</span></button>
+            <button type="button" data-k="B11" aria-pressed="false"><img src="assets/B11/input.webp" alt=""><span>Test area B11</span></button>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="ctrl"><label for="prod">Product</label>
+            <select id="prod"><option>Surface temperature</option><option>Brightness temp. B10</option><option>Brightness temp. B11</option></select>
+          </div>
+          <div class="ctrl"><label for="when">Date</label><input id="when" type="date" value="2023-09-04"></div>
+        </div>
+        <div class="ctrl"><label for="mail">Registered email</label><input id="mail" type="email" placeholder="you@institution.ac.uk" autocomplete="off"></div>
+        <div class="ctrl">
+          <div class="quota"><span>Monthly quota</span><span id="quotaTxt">3 of 10 maps used</span></div>
+          <div class="meter"><i id="quotaBar" style="width:30%"></i></div>
+        </div>
+        <button class="btn" type="submit" id="runBtn">Make 25 m map</button>
+      </form>
+      <div class="out">
+        <h3>Processing</h3>
+        <ol class="jobs" id="jobs">
+          <li><span class="dot"></span><span>Find cloud-free Landsat 8/9 scene</span><small>STAC search</small></li>
+          <li><span class="dot"></span><span>Average 30 m grid to 100 m sensor grid</span><small>GDAL</small></li>
+          <li><span class="dot"></span><span>Super-resolve ×4</span><small>Kelvin×4 H</small></li>
+          <li><span class="dot"></span><span>Sensor-consistency correction</span><small>20 iterations</small></li>
+          <li><span class="dot"></span><span>Uncertainty layer</span><small>8 views</small></li>
+          <li><span class="dot"></span><span>Package GeoTIFF</span><small>UTM</small></li>
+        </ol>
+        <div class="result" id="result" hidden>
+          <div class="pair">
+            <figure><img class="px" id="resIn" alt="Landsat 100 m input"><figcaption>Landsat 100 m</figcaption></figure>
+            <figure><img id="resOut" alt="Kelvin×4 25 m result"><figcaption>Kelvin×4 25 m</figcaption></figure>
+          </div>
+          <div class="files"><span>thermal_25m.tif</span><span>uncertainty_25m.tif</span><span>provenance.json</span></div>
+          <a class="btn ghost" href="#demo" id="openDemo">Inspect this area in the live demo</a>
+        </div>
+      </div>
+    </div>
+    <div class="three" style="margin-top:22px">
+      <div class="card hot rv"><h3>Accounts &amp; limits</h3><p class="sub">Sign-up with an institutional email, a monthly map quota per user, and an admin view of jobs. Commercial users get a higher tier.</p></div>
+      <div class="card hot rv"><h3>Processing</h3><p class="sub">A GPU server runs a job queue and takes Landsat straight from public cloud archives, so no imagery is stored long term.</p></div>
+      <div class="card hot rv"><h3>What users receive</h3><p class="sub">A 25 m GeoTIFF in kelvin or °C, an uncertainty layer, and a provenance file listing the scene, model version and correction settings.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Results · three scenes</span>
+      <h2>Sharper, and <em>closer to what was measured</em></h2>
+      <p class="lede">Our models gain more edge sharpness than m-2 on every scene, including one none of them saw in training. They also drift less from the original measurement.</p>
+    </div>
+    <div class="legend rv" id="resLegend"></div>
+    <div class="cards2">
+      <div class="card hot rv">
+        <h3>Edge sharpness gained over bicubic</h3>
+        <p class="sub">Mean edge strength of the 25 m image minus that of plain bicubic enlargement. Higher is sharper.</p>
+        <div class="chart" id="gainChart"></div>
+      </div>
+      <div class="card hot rv">
+        <h3>Drift from the satellite measurement</h3>
+        <p class="sub">Re-measure the 25 m map with a model of the sensor and compare with the real 100 m image (grey levels). Lower is more faithful.</p>
+        <div class="chart" id="driftChart"></div>
+      </div>
+    </div>
+    <div class="card hot rv" style="margin-top:22px">
+      <h3>The consistency correction</h3>
+      <p class="sub">A last step adjusts the 25 m map until the simulated sensor reproduces the measured 100 m image. After it, every model's drift falls to about 0.07 and sharpness lands near +7 for all of them. The numbers converge, but the pictures do not: m-2 keeps a fine ripple pattern after correction, while our models stay clean. Halo pixels around edges after correction: 0.71% for H against 0.93% for m-2 on Band 10, and 0.89% against 1.11% on Band 11.</p>
+      <details class="numbers"><summary>Show all numbers</summary><div class="tbl" id="numTable"></div></details>
+    </div>
+  </div>
+</section>
+
+<section id="journey">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Research journey · Nov–Dec 2026</span>
+      <h2>What we tried, <em>in order</em></h2>
+      <p class="lede">Starting from Yu Tao's m-2 model (SwinIR ×4, trained on SDGSAT-1 thermal images), each experiment tested one idea. Training ran on the Harwell GPU server.</p>
+    </div>
+    <div class="timeline">
+      <div class="step rv"><div class="code">m-2<small>baseline</small></div><div class="body"><h3>Yu Tao's current model</h3><p>SwinIR transformer, ×4, trained on SDGSAT-1 thermal pairs made by plain bicubic shrinking. Three-band input.</p></div><div class="res"><span class="chip base">Baseline</span>+4.3 sharpness</div></div>
+      <div class="step rv"><div class="code">A<small>recipe check</small></div><div class="body"><h3>Rebuilt as a single thermal band, same recipe</h3><p>Validation flat at 33.80 dB after 100k steps. The old way of making training pairs had reached its ceiling.</p></div><div class="res"><span class="chip drop">At its limit</span>+4.2</div></div>
+      <div class="step rv"><div class="code">B<small>realistic pairs</small></div><div class="body"><h3>Train on pairs that look like a real sensor</h3><p>Low-resolution inputs made with optical blur, 4×4 area averaging and sensor noise instead of bicubic.</p></div><div class="res"><span class="chip keep">Kept</span>+5.5 · drift 0.51</div></div>
+      <div class="step rv"><div class="code">C·E·F<small>GAN</small></div><div class="body"><h3>Adversarial fine-tuning</h3><p>Three GAN variants. No gain on Landsat and a risk of invented texture, so this route was dropped.</p></div><div class="res"><span class="chip drop">Dropped</span>+1.5 to +4.3</div></div>
+      <div class="step rv"><div class="code">D<small>half data</small></div><div class="body"><h3>Same as B with half the images</h3><p>Identical result. More of the same data will not help; data closer to Landsat will.</p></div><div class="res"><span class="chip keep">Insight</span>+5.5</div></div>
+      <div class="step rv"><div class="code">G·H·I<small>Landsat-adapted</small></div><div class="body"><h3>Teach the model on Landsat itself</h3><p>Landsat 100 m images shrunk to 400 m become extra training pairs, mixed 50/50 with SDGSAT. Variants differ in assumed sensor blur.</p></div><div class="res"><span class="chip best">Best</span>H +7.3 · I +10.0 (unseen)</div></div>
+      <div class="step rv"><div class="code">+C<small>physics</small></div><div class="body"><h3>Sensor-aware consistency correction</h3><p>Measured the Landsat blur (about 0.75 output pixels; 1.25 for the surface-temperature product) and corrected each result until it matches the measurement.</p></div><div class="res"><span class="chip keep">Kept</span>drift → 0.07</div></div>
+      <div class="step rv"><div class="code">J<small>multi-scene</small></div><div class="body"><h3>Landsat from 11 regions of the world</h3><p>Farmland, deserts, deltas and cities from four continents, screened for cloud, stripes and noise, then trained with SDGSAT.</p></div><div class="res"><span class="chip run">Training now</span>results tonight</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="xai">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Explainability · LAM, uncertainty</span>
+      <h2>Which input pixels <em>does the model use?</em></h2>
+      <p class="lede">Local Attribution Maps (Gu &amp; Dong, CVPR 2021) trace each output window back to the input pixels it depends on. The Diffusion Index measures how widely a model looks, from 0 to 100.</p>
+    </div>
+    <div class="legend rv" id="diLegend"></div>
+    <div class="cards2">
+      <div class="card hot rv"><h3>Band 11 test scene</h3><p class="sub">Diffusion Index at three kinds of location</p><div class="chart" id="diB11"></div></div>
+      <div class="card hot rv"><h3>Unseen surface-temperature scene</h3><p class="sub">Diffusion Index at three kinds of location</p><div class="chart" id="diLST"></div></div>
+    </div>
+    <div class="cards2" style="margin-top:22px">
+      <figure class="card hot rv">
+        <div class="print"><img src="assets/xai/B11_lam.webp" alt="LAM maps for five models at a field edge, a hot spot and a field interior"></div>
+        <figcaption>Attribution maps for the white 25 m window. m-2 relies almost only on the pixels directly under the window; our models draw on two to three times more surrounding context, which is what lets them place an edge between two 100 m pixels.</figcaption>
+      </figure>
+      <div class="card hot rv">
+        <h3>How sure is each pixel?</h3>
+        <p class="sub">We run each image eight times with flips and rotations and measure how much the answers disagree.</p>
+        <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+          <div class="kpi"><b>0.013 K</b><span>mean spread, H on Band 11</span></div>
+          <div class="kpi"><b>0.034 K</b><span>95th percentile spread</span></div>
+        </div>
+        <p class="sub">The spread is well below the sensor's own noise level, so the added detail is stable rather than random. A product would ship this as an uncertainty layer next to each map.</p>
+        <details class="numbers"><summary>See the uncertainty and fidelity maps</summary><div class="print" style="margin-top:10px"><img src="assets/xai/B11_uncertainty_fidelity.webp" alt="Uncertainty and fidelity maps for each model"></div></details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Why 25 m matters</span>
+      <h2>Thermal detail decides <em>at the size of a field</em></h2>
+      <p class="lede">Landsat's optical bands see 30 m, but its thermal bands only 100 m. Most decisions about water, heat and habitat happen at the smaller scale.</p>
+    </div>
+    <div class="why">
+      <div class="card hot rv"><h3>Crop water stress</h3><p>Single fields under-irrigated or over-watered stand out as warmer or cooler patches.</p></div>
+      <div class="card hot rv"><h3>Urban heat</h3><p>Street-block heat islands, roofs and green space resolve instead of blurring into one district.</p></div>
+      <div class="card hot rv"><h3>Habitat microclimate</h3><p>Hedgerows, ponds and woodland edges that shelter wildlife become visible as cool refuges.</p></div>
+      <div class="card hot rv"><h3>Future missions</h3><p>Methods built today carry over to ESA's planned high-resolution thermal mission, Copernicus LSTM.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="eyebrow">Next steps</span>
+      <h2>Proofs of concept <em>for what comes next</em></h2>
+    </div>
+    <div class="three road">
+      <div class="card hot rv"><span class="lbl">Now</span><ul><li>Finish multi-scene model J and review flagged patches by hand</li><li>Compare J with H and I on all three scenes</li><li>Agree the evaluation set with the team</li></ul></div>
+      <div class="card hot rv"><span class="lbl">Next</span><ul><li>Optical guidance: use Landsat's 30 m optical bands to steer thermal edges (first test works; water masking still to add)</li><li>Validate against SDGSAT-1 30 m thermal scenes taken close in time</li><li>Ship uncertainty maps with every result</li></ul></div>
+      <div class="card hot rv"><span class="lbl">Later</span><ul><li>Web portal pilot with registered users and quotas</li><li>Extend to other thermal sensors, including ECOSTRESS at 70 m</li><li>Prepare methods for Copernicus LSTM</li></ul></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="credits">
+      <div><b>Research</b>Akash Chohan, with Yu Tao (baseline m-2 model), University of Surrey</div>
+      <div><b>Data</b>Landsat 8/9 Collection 2 courtesy of the U.S. Geological Survey. SDGSAT-1 thermal images for training.</div>
+      <div><b>Status</b>Research demonstrator, December 2026. Results are early and were checked mainly by visual inspection.</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  const COLORS = { m2: 'var(--s-m2)', h: 'var(--s-h)', b: 'var(--s-b)', i: 'var(--s-i)' };
+  const SERIES = [['m2', 'm-2 (current)', 'old PSNR'], ['h', 'H', 'H 20k'], ['b', 'B', 'B 60k'], ['i', 'I', 'I 60k']];
+  const SCENE_NAMES = { B10: 'Band 10', B11: 'Band 11', LST: 'Unseen scene' };
+  const SOURCES = {
+    B10: [['Satellite', 'Landsat 8/9, TIRS instrument'], ['Product', 'Collection 2 Level-1, Band 10 (10.9 µm), brightness temperature'], ['Area', 'Test region, UTM zone 30N, 32 × 32 km crop held out of training'], ['Processing', 'Each model run on this crop on the Harwell GPU; colour scale only']],
+    B11: [['Satellite', 'Landsat 8/9, TIRS instrument'], ['Product', 'Collection 2 Level-1, Band 11 (12.0 µm), brightness temperature'], ['Area', 'Same test region as Band 10, held out of training'], ['Processing', 'Each model run on this crop on the Harwell GPU; colour scale only']],
+    LST: [['Satellite', 'Landsat 8, TIRS instrument'], ['Product', 'Collection 2 Level-2 surface temperature, averaged from 30 m to 100 m'], ['Scene', 'Path 204, row 022, 4 Sept 2023; never seen in training'], ['Processing', 'Each model run on this crop on the Harwell GPU; colour scale only']]
+  };
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (id) => document.getElementById(id);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  const toC = (v) => v > 150 ? v - 273.15 : v;
+
+  /* ---------- live heat field: heat rises, spreads and cools; the cursor adds heat ---------- */
+  const cv = $('heat'), ctx = cv.getContext('2d');
+  const A = [[0,0,4],[31,12,72],[85,15,109],[136,34,106],[186,54,85],[227,89,51],[249,140,10],[249,201,50],[252,255,164]];
+  const LUT = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) { const t = i / 255 * 8, k = Math.min(7, Math.floor(t)), f = t - k; for (let c = 0; c < 3; c++) LUT[i * 3 + c] = A[k][c] + (A[k + 1][c] - A[k][c]) * f; }
+  let GW, GH, T, T2, img, mouse = { x: -1, y: -1, v: 0 }, last = { x: 0, y: 0 };
+  function sizeField() {
+    const cell = innerWidth < 700 ? 9 : 8;
+    GW = Math.min(220, Math.ceil(innerWidth / cell)); GH = Math.ceil(GW * innerHeight / innerWidth);
+    cv.width = GW; cv.height = GH; T = new Float32Array(GW * GH); T2 = new Float32Array(GW * GH); img = ctx.createImageData(GW, GH);
+  }
+  sizeField(); addEventListener('resize', sizeField);
+  addEventListener('pointermove', (e) => {
+    const x = e.clientX / innerWidth * GW, y = e.clientY / innerHeight * GH;
+    mouse.v = Math.min(1, mouse.v + Math.hypot(x - last.x, y - last.y) * 0.08); last = { x, y }; mouse.x = x; mouse.y = y;
+  }, { passive: true });
+  function deposit(cx, cy, r, amt) {
+    const r2 = r * r;
+    for (let y = Math.max(1, Math.floor(cy - r)); y < Math.min(GH - 1, cy + r); y++)
+      for (let x = Math.max(1, Math.floor(cx - r)); x < Math.min(GW - 1, cx + r); x++) {
+        const d = ((x - cx) ** 2 + (y - cy) ** 2) / r2; if (d < 1) T[y * GW + x] += amt * (1 - d);
+      }
+  }
+  let t = 0, running = true;
+  function step() {
+    t += 1;
+    for (let k = 0; k < 4; k++) {
+      const s = t * 0.004 + k * 1.7;
+      deposit(GW * (0.5 + 0.42 * Math.sin(s * 0.9 + k)), GH * (0.92 - 0.1 * Math.sin(s * 1.3)), GW * 0.05, 0.05);
+    }
+    if (mouse.x >= 0) { deposit(mouse.x, mouse.y, Math.max(3, GW * 0.025), 0.16 + 0.5 * mouse.v); mouse.v *= 0.9; }
+    for (let y = 1; y < GH - 1; y++) {
+      const wob = Math.sin(y * 0.35 + t * 0.06) * 0.7;
+      for (let x = 1; x < GW - 1; x++) {
+        const sx = Math.min(GW - 2, Math.max(1, Math.round(x + wob))), i = y * GW + x, b = (y + 1) * GW + sx;
+        const avg = (T[i - 1] + T[i + 1] + T[i - GW] + T[i + GW]) * 0.25;
+        T2[i] = (T[b] * 0.55 + avg * 0.3 + T[i] * 0.15) * 0.982;
+      }
+    }
+    [T, T2] = [T2, T];
+    const d = img.data;
+    for (let i = 0; i < T.length; i++) {
+      const v = Math.min(255, Math.max(0, Math.round(Math.sqrt(Math.min(1, T[i])) * 255))) * 3, j = i * 4;
+      d[j] = LUT[v]; d[j + 1] = LUT[v + 1]; d[j + 2] = LUT[v + 2]; d[j + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  if (reduce) { for (let i = 0; i < 160; i++) step(); }
+  else {
+    let lastF = 0;
+    const loop = (now) => { if (running && now - lastF > 30) { step(); lastF = now; } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    document.addEventListener('visibilitychange', () => running = !document.hidden);
+  }
+
+  /* ---------- heat-reactive cards ---------- */
+  document.addEventListener('pointermove', (e) => {
+    const c = e.target.closest && e.target.closest('.hot'); if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  }, { passive: true });
+
+  /* ---------- hero: cursor moves the 100 m / 25 m line; otherwise it sweeps ---------- */
+  const hero = document.querySelector('.hero');
+  let heroUser = 0, cut = 50;
+  hero.addEventListener('pointermove', (e) => { const r = hero.getBoundingClientRect(); cut = (e.clientX - r.left) / r.width * 100; heroUser = performance.now(); hero.style.setProperty('--cut', cut + '%'); });
+  if (!reduce) {
+    const t0 = performance.now();
+    const tick = (now) => {
+      if (now - heroUser > 2200) { const target = 50 + 34 * Math.sin((now - t0) / 3200); cut += (target - cut) * 0.04; hero.style.setProperty('--cut', cut.toFixed(2) + '%'); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- scroll: reveal, nav highlight, progress, counters ---------- */
+  const rvs = [...document.querySelectorAll('.rv')];
+  if ('IntersectionObserver' in window && !reduce) {
+    const io = new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('pre'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    rvs.forEach(r => { if (r.getBoundingClientRect().top > innerHeight) { r.classList.add('pre'); io.observe(r); } });
+  }
+  const navLinks = [...document.querySelectorAll('.nav a')];
+  const secs = navLinks.map(a => document.querySelector(a.getAttribute('href')));
+  function onScroll() {
+    const h = document.documentElement, p = h.scrollTop / Math.max(1, h.scrollHeight - innerHeight) * 100;
+    $('progress').style.setProperty('--prog', p + '%'); $('progress').style.width = p + '%';
+    let on = -1; secs.forEach((s, i) => { if (s && s.getBoundingClientRect().top < innerHeight * 0.4) on = i; });
+    navLinks.forEach((a, i) => a.classList.toggle('on', i === on));
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  if (!reduce) {
+    document.querySelectorAll('[data-count]').forEach(b => {
+      const end = +b.dataset.count, dec = +b.dataset.dec, pre = b.dataset.prefix || '', suf = b.dataset.suffix || '';
+      const t0 = performance.now() + 300;
+      const run = (now) => { const k = Math.min(1, Math.max(0, (now - t0) / 1400)), e = 1 - Math.pow(1 - k, 3); b.textContent = pre + (end * e).toFixed(dec) + suf; if (k < 1) requestAnimationFrame(run); };
+      requestAnimationFrame(run);
+    });
+  }
+
+  /* ---------- charts ---------- */
+  function legend(target, items) { target.innerHTML = items.map(([k, n]) => `<span><i style="background:${COLORS[k] || k}"></i>${n}</span>`).join(''); }
+  function tipFor(chart) { let t = chart.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; chart.appendChild(t); } return t; }
+  function placeTip(chart, tip, x, y, html) {
+    tip.innerHTML = html; tip.hidden = false;
+    const w = chart.clientWidth, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(w - tw, x + 12)) + 'px';
+    tip.style.top = Math.max(0, y - 10 - tip.offsetHeight) + 'px';
+  }
+  function bars(target, groups, series, getVal, fmt, maxV) {
+    target.innerHTML = '';
+    const W = 560, H = 260, m = { l: 36, r: 8, t: 10, b: 30 };
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }, target);
+    const iw = W - m.l - m.r, ih = H - m.t - m.b, ticks = 4;
+    for (let k = 0; k <= ticks; k++) {
+      const y = m.t + ih - ih * k / ticks;
+      el('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, class: k ? 'grid' : 'axis' }, svg);
+      el('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end' }, svg).textContent = fmt(maxV / ticks * k);
+    }
+    const gw = iw / groups.length, pad = gw * 0.18, bw = (gw - 2 * pad - (series.length - 1) * 2) / series.length;
+    const tip = tipFor(target), marks = [];
+    groups.forEach((g, gi) => {
+      const gx = m.l + gi * gw + pad;
+      el('text', { x: m.l + gi * gw + gw / 2, y: H - 8, 'text-anchor': 'middle' }, svg).textContent = g.name;
+      series.forEach(([k, name], si) => {
+        const v = getVal(g, k); if (v == null) return;
+        const h = Math.max(1, ih * v / maxV), x = gx + si * (bw + 2), y = m.t + ih - h, r = Math.min(4, bw / 2, h);
+        const d = `M${x},${m.t + ih} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${m.t + ih} Z`;
+        const p = el('path', { d, fill: COLORS[k], style: `transform-origin:${x}px ${m.t + ih}px;transition:transform .9s cubic-bezier(.2,.7,.2,1) ${(gi * series.length + si) * 40}ms` }, svg);
+        marks.push(p);
+        const hit = el('rect', { x: x - 1, y: m.t, width: bw + 2, height: ih, fill: 'transparent' }, svg);
+        const show = (ev) => { const b = target.getBoundingClientRect(); placeTip(target, tip, ev.clientX - b.left, ev.clientY - b.top, `${g.name} · ${name}<br><b>${fmt(v, true)}</b>`); };
+        hit.addEventListener('pointermove', show); hit.addEventListener('pointerleave', () => tip.hidden = true);
+      });
+    });
+    if (!reduce && 'IntersectionObserver' in window && target.getBoundingClientRect().top > innerHeight) {
+      marks.forEach(p => p.style.transform = 'scaleY(0)');
+      const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { marks.forEach(p => p.style.transform = 'scaleY(1)'); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
+      io.observe(target);
+    }
+  }
+  function profile(scene) {
+    const target = $('profChart'); target.innerHTML = '';
+    const V = scene.profile.values;
+    const keys = [['input', '100 m input', '#f4ece0', true], ['bicubic', 'Bicubic', '#8a7d92'], ['m2', 'm-2', 'var(--s-m2)'], ['h', 'H', 'var(--s-h)']].filter(k => V[k[0]]);
+    $('profLegend').innerHTML = keys.map(([k, n, c, st]) => `<span><i class="line" style="background:${c};${st ? 'opacity:.7' : ''}"></i>${n}</span>`).join('');
+    const all = keys.flatMap(k => V[k[0]].map(toC));
+    let lo = Math.min(...all), hi = Math.max(...all); const pv = (hi - lo) * 0.1; lo -= pv; hi += pv;
+    const W = 900, H = 260, m = { l: 46, r: 12, t: 10, b: 30 }, iw = W - m.l - m.r, ih = H - m.t - m.b, n = V.input.length;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Temperature profile' }, target);
+    const X = (i) => m.l + iw * i / (n - 1), Y = (v) => m.t + ih - ih * (v - lo) / (hi - lo);
+    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); el('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, class: k ? 'grid' : 'axis' }, svg); el('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end' }, svg).textContent = v.toFixed(1) + '°'; }
+    [0, 0.4, 0.8, 1.2, 1.6].forEach(km => { el('text', { x: m.l + iw * km / 1.6, y: H - 8, 'text-anchor': km === 0 ? 'start' : km === 1.6 ? 'end' : 'middle' }, svg).textContent = km + ' km'; });
+    keys.forEach(([k, , c, st]) => {
+      const vals = V[k].map(toC); let d = '';
+      if (st) vals.forEach((v, i) => { d += (i ? 'L' : 'M') + X(Math.max(0, i - 0.5)) + ',' + Y(v) + 'L' + X(Math.min(n - 1, i + 0.5)) + ',' + Y(v); });
+      else vals.forEach((v, i) => d += (i ? 'L' : 'M') + X(i) + ',' + Y(v));
+      el('path', { d, fill: 'none', stroke: c, 'stroke-width': st ? 1.5 : 2, 'stroke-linejoin': 'round', opacity: st ? .6 : 1 }, svg);
+    });
+    const cross = el('line', { y1: m.t, y2: m.t + ih, stroke: '#ab9fb0', 'stroke-dasharray': '3 3', visibility: 'hidden' }, svg);
+    const tip = tipFor(target), hit = el('rect', { x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent' }, svg);
+    hit.addEventListener('pointermove', (ev) => {
+      const b = svg.getBoundingClientRect(), sx = (ev.clientX - b.left) * W / b.width;
+      const i = Math.max(0, Math.min(n - 1, Math.round((sx - m.l) / iw * (n - 1))));
+      cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+      placeTip(target, tip, X(i) * b.width / W, 40, `${(i * 25 / 1000).toFixed(2)} km<br>` + keys.map(([k, nm]) => `${nm}: <b>${toC(V[k][i]).toFixed(2)} °C</b>`).join('<br>'));
+    });
+    hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+  }
+
+  fetch('assets/data.json').then(r => r.json()).then(init).catch(() => { $('sourceList').innerHTML = '<dd>The result data could not be loaded.</dd>'; });
+
+  function init(D) {
+    const scenes = D.scenes;
+    let cur = scenes.find(s => s.key === 'LST') || scenes[0], zoom = false, split = 50, selL = 'input', selR = 'hc';
+    const tabs = $('sceneTabs'), viewer = $('viewer');
+    const order = ['input', 'bicubic', 'm2', 'm2c', 'b', 'bc', 'h', 'hc', 'i', 'ic', 'j30', 'j30c', 'j', 'jc'];
+    scenes.forEach(s => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.textContent = SCENE_NAMES[s.key] || s.title;
+      b.addEventListener('click', () => { cur = s; render(true); });
+      s._tab = b; tabs.appendChild(b);
+    });
+    function options(sel, val) {
+      const imgs = cur.images.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      sel.innerHTML = imgs.map(i => `<option value="${i.id}">${i.label}</option>`).join('');
+      sel.value = imgs.some(i => i.id === val) ? val : imgs[0].id; return sel.value;
+    }
+    const src = (id) => `assets/${cur.key}/${id}${zoom ? '_zoom' : ''}.webp`;
+    const label = (id) => (cur.images.find(i => i.id === id) || {}).label || id;
+    function setSplit(p) { split = Math.max(0, Math.min(100, p)); viewer.style.setProperty('--split', split + '%'); $('handle').setAttribute('aria-valuenow', Math.round(split)); }
+    function render(sceneChanged) {
+      scenes.forEach(s => s._tab.setAttribute('aria-selected', s === cur));
+      if (sceneChanged) { selL = options($('selL'), selL); selR = options($('selR'), selR); profile(cur); }
+      $('imgL').src = src(selL); $('imgR').src = src(selR);
+      $('imgL').alt = label(selL); $('imgR').alt = label(selR);
+      $('labL').textContent = label(selL); $('labR').textContent = label(selR);
+      viewer.classList.toggle('zoomed', zoom);
+      const [lo, hi] = cur.value_range.map(toC);
+      if (zoom) { $('scLo').textContent = 'cooler'; $('scHi').textContent = 'warmer'; }
+      else { $('scLo').textContent = lo.toFixed(1) + ' °C'; $('scHi').textContent = hi.toFixed(1) + ' °C'; }
+      $('sourceList').innerHTML = SOURCES[cur.key].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('') + `<dt>Colour</dt><dd>${zoom ? 'Own stretch for the zoom, to show fine detail' : `${lo.toFixed(1)} to ${hi.toFixed(1)} °C, shared by every image of this scene`}</dd>`;
+      const tr = $('transect');
+      if (zoom) { const z = cur.zoom, p = cur.profile; tr.hidden = false; tr.style.left = ((p.x - z.x) / z.size * 100) + '%'; tr.style.top = ((p.y - z.y) / z.size * 100) + '%'; tr.style.width = (p.len / z.size * 100) + '%'; }
+      else tr.hidden = true;
+      $('vFull').setAttribute('aria-pressed', !zoom); $('vZoom').setAttribute('aria-pressed', zoom);
+    }
+    $('selL').addEventListener('change', e => { selL = e.target.value; render(); });
+    $('selR').addEventListener('change', e => { selR = e.target.value; render(); });
+    $('vFull').addEventListener('click', () => { zoom = false; render(); });
+    $('vZoom').addEventListener('click', () => { zoom = true; render(); });
+    document.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => { selL = b.dataset.l; selR = b.dataset.r; $('selL').value = selL; $('selR').value = selR; setSplit(50); render(); }));
+    let drag = false;
+    const fromEv = (ev) => { const r = viewer.getBoundingClientRect(); setSplit((ev.clientX - r.left) / r.width * 100); };
+    viewer.addEventListener('pointerdown', ev => { drag = true; viewer.setPointerCapture(ev.pointerId); fromEv(ev); });
+    viewer.addEventListener('pointermove', ev => { if (drag || ev.pointerType === 'mouse') fromEv(ev); });
+    viewer.addEventListener('pointerup', () => drag = false);
+    viewer.addEventListener('pointercancel', () => drag = false);
+    $('handle').addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { setSplit(split - 5); ev.preventDefault(); } if (ev.key === 'ArrowRight') { setSplit(split + 5); ev.preventDefault(); } });
+    setSplit(50); render(true);
+    window.__openScene = (k) => { const s = scenes.find(x => x.key === k); if (s) { cur = s; selL = 'input'; selR = 'hc'; zoom = false; render(true); $('selL').value = selL; $('selR').value = selR; } };
+
+    /* results */
+    legend($('resLegend'), SERIES); legend($('diLegend'), [SERIES[0], SERIES[1]]);
+    const groups = scenes.map(s => ({ name: SCENE_NAMES[s.key] || s.key, m: Object.fromEntries(s.metrics.map(r => [r.label, r])) }));
+    const pick = (g, k, f) => { const lab = SERIES.find(s => s[0] === k)[2]; return g.m[lab] ? g.m[lab][f] : null; };
+    bars($('gainChart'), groups, SERIES, (g, k) => pick(g, k, 'gain'), (v, t) => (t ? '+' : '') + v.toFixed(t ? 1 : 0), 12);
+    bars($('driftChart'), groups, SERIES, (g, k) => pick(g, k, 'change'), (v, t) => v.toFixed(t ? 2 : 1), 2);
+    const labs = scenes[0].metrics.map(r => r.label);
+    const head = '<tr><th>Model</th>' + scenes.map(s => `<th>${SCENE_NAMES[s.key]} gain</th><th>drift</th>`).join('') + '</tr>';
+    const body = labs.map(l => '<tr><td>' + l.replace('old PSNR', 'm-2').replace(' +C', ' + correction') + '</td>' + groups.map(g => { const r = g.m[l]; return r ? `<td>${r.gain >= 0 ? '+' : ''}${r.gain.toFixed(1)}</td><td>${r.change.toFixed(2)}</td>` : '<td>–</td><td>–</td>'; }).join('') + '</tr>').join('');
+    $('numTable').innerHTML = `<table>${head}${body}</table>`;
+    const pts = ['field edge', 'hot spot', 'field interior'];
+    ['B11', 'LST'].forEach(k => {
+      const x = D.xai[k]; if (!x) return;
+      const g = pts.map(p => ({ name: p, v: { m2: x.models['old PSNR'].DI[p], h: x.models['H 20k'].DI[p] } }));
+      bars($('di' + k), g, [SERIES[0], SERIES[1]], (gg, kk) => gg.v[kk], (v, t) => v.toFixed(t ? 1 : 0), 20);
+    });
+
+    /* regions */
+    const NAMES = { paris_beauce: 'Paris basin', spain_castile: 'Castile, Spain', po_valley: 'Po Valley, Italy', netherlands: 'Netherlands', bavaria: 'Bavaria, Germany', nile_delta: 'Nile Delta, Egypt', phoenix: 'Phoenix, USA', central_valley: 'Central Valley, USA', punjab: 'Punjab', beijing_plain: 'North China Plain', murray_basin: 'Murray Basin, AU' };
+    const S = D.screening || {}, maxT = Math.max(1, ...Object.values(S).map(v => v.keep + v.flag + v.reject));
+    let tk = 0, tf = 0;
+    const regions = $('regions');
+    regions.innerHTML = Object.entries(S).map(([k, v]) => {
+      tk += v.keep; tf += v.flag; const tot = v.keep + v.flag + v.reject, w = (x) => (x / maxT * 100) + '%';
+      return `<div class="region"><span>${NAMES[k] || k}</span><span class="bar" title="${v.keep} kept, ${v.flag} flagged, ${v.reject} rejected">${v.keep ? `<i style="width:${w(v.keep)};background:var(--ok)"></i>` : ''}${v.flag ? `<i style="width:${w(v.flag)};background:var(--warn)"></i>` : ''}${v.reject ? `<i style="width:${w(v.reject)};background:var(--bad)"></i>` : ''}</span><span class="n">${v.keep}/${tot}</span></div>`;
+    }).join('');
+    $('regionTotal').textContent = `${tk} patches kept automatically and ${tf} flagged for a person to check, from ${Object.keys(S).length} regions.`;
+    if (!reduce && 'IntersectionObserver' in window && regions.getBoundingClientRect().top > innerHeight) {
+      regions.classList.add('pre');
+      const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { regions.classList.remove('pre'); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
+      io.observe(regions);
+    }
+
+    /* portal */
+    let aoi = 'LST', used = 3, busy = false;
+    const PROD = { LST: 0, B10: 1, B11: 2 };
+    document.querySelectorAll('#aoiPick button').forEach(b => b.addEventListener('click', () => {
+      aoi = b.dataset.k; document.querySelectorAll('#aoiPick button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      $('prod').selectedIndex = PROD[aoi];
+    }));
+    const jobs = [...document.querySelectorAll('#jobs li')];
+    $('orderForm').addEventListener('submit', (ev) => {
+      ev.preventDefault(); if (busy) return;
+      busy = true; $('runBtn').disabled = true; $('result').hidden = true; jobs.forEach(j => j.className = '');
+      let i = 0; const key = aoi;
+      const next = () => {
+        if (i > 0) jobs[i - 1].className = 'done';
+        if (i === jobs.length) {
+          $('resIn').src = `assets/${key}/input.webp`; $('resOut').src = `assets/${key}/hc.webp`; $('result').hidden = false;
+          $('openDemo').dataset.k = key;
+          used = Math.min(10, used + 1); $('quotaTxt').textContent = `${used} of 10 maps used`; $('quotaBar').style.width = used * 10 + '%';
+          busy = false; $('runBtn').disabled = used >= 10; return;
+        }
+        jobs[i].className = 'on'; i++;
+        setTimeout(next, reduce ? 150 : 600 + Math.random() * 500);
+      };
+      next();
+    });
+    $('openDemo').addEventListener('click', (e) => { window.__openScene(e.currentTarget.dataset.k || 'LST'); });
+  }
+})();
+</script>
+</body>
+</html>
