@@ -293,7 +293,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 <section class="hero" id="top">
   <div class="hero-bg" aria-hidden="true">
     <img class="lo" src="assets/LST/input.webp" alt="">
-    <img class="hi" src="assets/LST/kc.webp" alt="">
+    <img class="hi" src="assets/LST/mc.webp" alt="">
   </div>
   <div class="hero-scan" aria-hidden="true"></div>
   <span class="hero-tag l" aria-hidden="true">Landsat · 100 m</span>
@@ -305,8 +305,8 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     <span class="hint"><i></i>Move across the image to compare 100 m and 25 m</span>
     <div class="kpis">
       <div class="kpi"><b>100→25 m</b><span>pixel size, 16× more pixels</span></div>
-      <div class="kpi"><b data-count="6.8" data-prefix="+" data-dec="1">+6.8</b><span>edge sharpness over bicubic (m-2: +4.3)</span></div>
-      <div class="kpi"><b data-count="2.9" data-suffix="×" data-dec="1">2.9×</b><span>closer to the measured image than m-2</span></div>
+      <div class="kpi"><b data-count="8.2" data-prefix="+" data-dec="1">+8.2</b><span>edge sharpness over bicubic (m-2: +4.3)</span></div>
+      <div class="kpi"><b>2–3.6×</b><span>closer to the measured image than m-2</span></div>
       <div class="kpi"><b data-count="123" data-dec="0">123</b><span>Landsat scenes from 41 places in training</span></div>
     </div>
     <div class="ctas"><a class="btn" href="#demo">Open the live demo</a><a class="btn ghost" href="#portal">Try the service</a></div>
@@ -349,11 +349,11 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
         <div class="panel hot">
           <span class="lbl">Quick comparisons</span>
           <div class="presets">
-            <button type="button" data-l="input" data-r="kc">Satellite vs ours</button>
-            <button type="button" data-l="m2" data-r="k">m-2 vs K</button>
+            <button type="button" data-l="input" data-r="mc">Satellite vs ours</button>
+            <button type="button" data-l="m2" data-r="m">m-2 vs M</button>
             <button type="button" data-l="j" data-r="k">J vs K (scaling)</button>
             <button type="button" data-l="bicubic" data-r="m2">Bicubic vs m-2</button>
-            <button type="button" data-l="m2c" data-r="kc">Both corrected</button>
+            <button type="button" data-l="m2c" data-r="mc">Both corrected</button>
           </div>
         </div>
         <div class="panel hot source">
@@ -437,7 +437,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
         <ol class="jobs" id="jobs">
           <li><span class="dot"></span><span>Find cloud-free Landsat 8/9 scene</span><small>STAC search</small></li>
           <li><span class="dot"></span><span>Average 30 m grid to 100 m sensor grid</span><small>GDAL</small></li>
-          <li><span class="dot"></span><span>Super-resolve ×4</span><small>Kelvin×4 K</small></li>
+          <li><span class="dot"></span><span>Super-resolve ×4</span><small>Kelvin×4 M</small></li>
           <li><span class="dot"></span><span>Sensor-consistency correction</span><small>20 iterations</small></li>
           <li><span class="dot"></span><span>Uncertainty layer</span><small>8 views</small></li>
           <li><span class="dot"></span><span>Package GeoTIFF</span><small>UTM</small></li>
@@ -482,8 +482,21 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     </div>
     <div class="card hot rv" style="margin-top:22px">
       <h3>The consistency correction</h3>
-      <p class="sub">A last step adjusts the 25 m map until the simulated sensor reproduces the measured 100 m image. After it, every model's drift falls to about 0.07 and sharpness lands near +7 for all of them. The numbers converge, but the pictures do not: m-2 keeps a fine ripple pattern after correction, while H and K stay clean. Halo pixels around edges after correction: 0.71% for H against 0.93% for m-2 on Band 10, and 0.89% against 1.11% on Band 11. J stays slightly sharper after correction but keeps faint dark rims around bright fields.</p>
+      <p class="sub">A last step adjusts the 25 m map until the simulated sensor reproduces the measured 100 m image. After it, every model's drift falls to about 0.07 and sharpness lands near +7 for all of them. The numbers converge, but the pictures do not: m-2 keeps a fine ripple pattern after correction, while H, K and M stay clean. Halo pixels around edges after correction: 0.71% for H against 0.93% for m-2 on Band 10, and 0.89% against 1.11% on Band 11. J stays slightly sharper after correction but keeps faint dark rims around bright fields.</p>
       <details class="numbers"><summary>Show all numbers</summary><div class="tbl" id="numTable"></div></details>
+    </div>
+    <div class="card hot rv" style="margin-top:22px">
+      <h3>Accuracy against real Landsat, in kelvin</h3>
+      <p class="sub">Real Landsat 100 m is the truth: it is shrunk to 400 m, each model rebuilds 100 m, and the error is measured on two scenes no model was trained on (14 to 16 blocks of 25.6 km each). Two ways of shrinking are used so no model is favoured. Lower is better.</p>
+      <div class="tbl"><table>
+        <tr><th>RMSE (K)</th><th>206/024 · average</th><th>206/024 · blur + average</th><th>204/022 · average</th><th>204/022 · blur + average</th></tr>
+        <tr><td>Bicubic</td><td>0.508</td><td>0.533</td><td>0.548</td><td>0.578</td></tr>
+        <tr><td>Bicubic + correction</td><td>0.486</td><td>0.477</td><td>0.519</td><td>0.510</td></tr>
+        <tr><td>m-2 (current)</td><td>0.567</td><td>0.512</td><td>0.606</td><td>0.549</td></tr>
+        <tr><td>M</td><td>0.487</td><td>0.487</td><td>0.515</td><td>0.521</td></tr>
+        <tr><td style="color:var(--glow)">M + correction</td><td style="color:var(--glow)">0.485</td><td style="color:var(--glow)">0.474</td><td style="color:var(--glow)">0.513</td><td style="color:var(--glow)">0.503</td></tr>
+      </table></div>
+      <p class="sub">m-2 is less accurate than plain bicubic when the coarse image is a simple average. M + correction cuts its error by 7 to 15%. The physics correction alone brings bicubic within about 0.01 K, so most of the accuracy in kelvin comes from staying consistent with the measurement; the network adds visibly sharper, cleaner field edges.</p>
     </div>
   </div>
 </section>
@@ -504,8 +517,9 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       <div class="step rv"><div class="code">G·H·I<small>Landsat-adapted</small></div><div class="body"><h3>Teach the model on Landsat itself</h3><p>Landsat 100 m images shrunk to 400 m become extra training pairs, mixed 50/50 with SDGSAT. Variants differ in assumed sensor blur.</p></div><div class="res"><span class="chip keep">Kept</span>H +7.3 · drift 0.42</div></div>
       <div class="step rv"><div class="code">+C<small>physics</small></div><div class="body"><h3>Sensor-aware consistency correction</h3><p>Measured the Landsat blur (about 0.75 output pixels; 1.25 for the surface-temperature product) and corrected each result until it matches the measurement.</p></div><div class="res"><span class="chip keep">Kept</span>drift → 0.07</div></div>
       <div class="step rv"><div class="code">J<small>multi-scene</small></div><div class="body"><h3>Landsat from 11 regions of the world</h3><p>Much sharper on paper, but its Landsat patches were stretched harder than SDGSAT's, so it learned to exaggerate edges: dark rims around bright fields and 2–3× more pixels outside the satellite's range.</p></div><div class="res"><span class="chip drop">Lesson</span>+10.8 · drift 0.95</div></div>
-      <div class="step rv"><div class="code">K<small>clean data</small></div><div class="body"><h3>123 scenes, screened, scaled like SDGSAT</h3><p>Water, cloud, snow and dark/bright patches removed; same min–max scaling as SDGSAT. Matches H's quality without ever seeing the test area, so it generalises.</p></div><div class="res"><span class="chip best">Recommended</span>+6.8 · drift 0.42</div></div>
-      <div class="step rv"><div class="code">L<small>LR modelling</small></div><div class="body"><h3>Low-res inputs made like the test image</h3><p>Same data as K, but half the training inputs are put on a 30 m grid and picked back to 100 m, the way the test image was exported.</p></div><div class="res"><span class="chip run">Training now</span>results today</div></div>
+      <div class="step rv"><div class="code">K<small>clean data</small></div><div class="body"><h3>123 scenes, screened, scaled like SDGSAT</h3><p>Water, cloud, snow and dark/bright patches removed; same min–max scaling as SDGSAT. Matches H's quality without ever seeing the test area, so it generalises.</p></div><div class="res"><span class="chip keep">Kept</span>+6.8 · drift 0.42</div></div>
+      <div class="step rv"><div class="code">L<small>LR modelling</small></div><div class="body"><h3>Low-res inputs made like the test image</h3><p>Same data as K, but half the training inputs were put on a 30 m grid and picked back to 100 m at a random sub-pixel offset. The images look like K's, but the model stopped trusting exact pixel values: its drift rose to bicubic's level. K's simpler sensor model fits the real data better.</p></div><div class="res"><span class="chip drop">Lesson</span>+9.1 · drift 2.01</div></div>
+      <div class="step rv"><div class="code">M<small>best of both</small></div><div class="body"><h3>K's clean data with H's stronger blur range</h3><p>K fine-tuned for 30k steps with the blur range that made H our sharpest faithful model. Sharper than H on all three scenes, faithful, clean, and trained without the test area.</p></div><div class="res"><span class="chip best">Recommended</span>+8.2 · drift 0.56</div></div>
     </div>
   </div>
 </section>
@@ -564,7 +578,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       <h2>Proofs of concept <em>for what comes next</em></h2>
     </div>
     <div class="three road">
-      <div class="card hot rv"><span class="lbl">Now</span><ul><li>Finish model L and compare it with K</li><li>Review flagged patches by hand with the team</li><li>Agree the evaluation set and pick the release model</li></ul></div>
+      <div class="card hot rv"><span class="lbl">Now</span><ul><li>Release M (+ correction) as the current best model</li><li>Review flagged patches by hand with the team</li><li>Retry test-like LR modelling with a fixed, measured grid offset</li></ul></div>
       <div class="card hot rv"><span class="lbl">Next</span><ul><li>Optical guidance: use Landsat's 30 m optical bands to steer thermal edges (first test works; water masking still to add)</li><li>Validate against SDGSAT-1 30 m thermal scenes taken close in time</li><li>Ship uncertainty maps with every result</li></ul></div>
       <div class="card hot rv"><span class="lbl">Later</span><ul><li>Web portal pilot with registered users and quotas</li><li>Extend to other thermal sensors, including ECOSTRESS at 70 m</li><li>Prepare methods for Copernicus LSTM</li></ul></div>
     </div>
@@ -584,8 +598,8 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 
 <script>
 (function () {
-  const COLORS = { m2: 'var(--s-m2)', h: 'var(--s-h)', j: 'var(--s-b)', k: 'var(--s-i)' };
-  const SERIES = [['m2', 'm-2 (current)', 'old PSNR'], ['h', 'H', 'H 20k'], ['j', 'J', 'J 60k'], ['k', 'K (recommended)', 'K 60k']];
+  const COLORS = { m2: 'var(--s-m2)', m: 'var(--s-h)', j: 'var(--s-b)', k: 'var(--s-i)' };
+  const SERIES = [['m2', 'm-2 (current)', 'old PSNR'], ['m', 'M (recommended)', 'M 30k'], ['j', 'J', 'J 60k'], ['k', 'K', 'K 60k']];
   const SCENE_NAMES = { B10: 'Band 10', B11: 'Band 11', LST: 'Unseen scene' };
   const SOURCES = {
     B10: [['Satellite', 'Landsat 8/9, TIRS instrument'], ['Product', 'Collection 2 Level-1, Band 10 (10.9 µm), brightness temperature'], ['Area', 'Test region, UTM zone 30N, 32 × 32 km crop held out of training'], ['Processing', 'Each model run on this crop on the Harwell GPU; colour scale only']],
@@ -771,9 +785,9 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 
   function init(D) {
     const scenes = D.scenes;
-    let cur = scenes.find(s => s.key === 'LST') || scenes[0], zoom = false, split = 50, selL = 'input', selR = 'kc';
+    let cur = scenes.find(s => s.key === 'LST') || scenes[0], zoom = false, split = 50, selL = 'input', selR = 'mc';
     const tabs = $('sceneTabs'), viewer = $('viewer');
-    const order = ['input', 'bicubic', 'm2', 'm2c', 'b', 'bc', 'h', 'hc', 'i', 'ic', 'j', 'jc', 'k', 'kc', 'l', 'lc'];
+    const order = ['input', 'bicubic', 'm2', 'm2c', 'b', 'bc', 'h', 'hc', 'i', 'ic', 'j', 'jc', 'k', 'kc', 'l', 'lc', 'm', 'mc'];
     scenes.forEach(s => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.textContent = SCENE_NAMES[s.key] || s.title;
@@ -817,7 +831,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     viewer.addEventListener('pointercancel', () => drag = false);
     $('handle').addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { setSplit(split - 5); ev.preventDefault(); } if (ev.key === 'ArrowRight') { setSplit(split + 5); ev.preventDefault(); } });
     setSplit(50); render(true);
-    window.__openScene = (k) => { const s = scenes.find(x => x.key === k); if (s) { cur = s; selL = 'input'; selR = 'kc'; zoom = false; render(true); $('selL').value = selL; $('selR').value = selR; } };
+    window.__openScene = (k) => { const s = scenes.find(x => x.key === k); if (s) { cur = s; selL = 'input'; selR = 'mc'; zoom = false; render(true); $('selL').value = selL; $('selR').value = selR; } };
 
     /* results */
     legend($('resLegend'), SERIES); legend($('diLegend'), [SERIES[0], SERIES[1]]);
@@ -867,7 +881,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       const next = () => {
         if (i > 0) jobs[i - 1].className = 'done';
         if (i === jobs.length) {
-          $('resIn').src = `assets/${key}/input.webp`; $('resOut').src = `assets/${key}/kc.webp`; $('result').hidden = false;
+          $('resIn').src = `assets/${key}/input.webp`; $('resOut').src = `assets/${key}/mc.webp`; $('result').hidden = false;
           $('openDemo').dataset.k = key;
           used = Math.min(10, used + 1); $('quotaTxt').textContent = `${used} of 10 maps used`; $('quotaBar').style.width = used * 10 + '%';
           busy = false; $('runBtn').disabled = used >= 10; return;
