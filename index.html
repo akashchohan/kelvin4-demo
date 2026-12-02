@@ -189,8 +189,9 @@ th:first-child, td:first-child { text-align: left; }
 th { color: var(--muted); font-weight: 500; }
 
 /* data */
-.regions { display: grid; gap: 9px; }
-.region { display: grid; grid-template-columns: 150px minmax(0, 1fr) 64px; gap: 12px; align-items: center; font-size: 14px; }
+.regions { display: grid; gap: 7px 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 520px; overflow-y: auto; padding-right: 6px; }
+@media (max-width: 1100px) { .regions { grid-template-columns: 1fr; } }
+.region { display: grid; grid-template-columns: 118px minmax(0, 1fr) 46px; gap: 8px; align-items: center; font-size: 13px; }
 .region .bar { display: flex; height: 14px; gap: 2px; }
 .region .bar i { display: block; height: 100%; transform-origin: left; transition: transform 1s cubic-bezier(.2,.7,.2,1); }
 .regions.pre .bar i { transform: scaleX(0); }
@@ -292,7 +293,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 <section class="hero" id="top">
   <div class="hero-bg" aria-hidden="true">
     <img class="lo" src="assets/LST/input.webp" alt="">
-    <img class="hi" src="assets/LST/ic.webp" alt="">
+    <img class="hi" src="assets/LST/kc.webp" alt="">
   </div>
   <div class="hero-scan" aria-hidden="true"></div>
   <span class="hero-tag l" aria-hidden="true">Landsat · 100 m</span>
@@ -304,9 +305,9 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     <span class="hint"><i></i>Move across the image to compare 100 m and 25 m</span>
     <div class="kpis">
       <div class="kpi"><b>100→25 m</b><span>pixel size, 16× more pixels</span></div>
-      <div class="kpi"><b data-count="7.3" data-prefix="+" data-dec="1">+7.3</b><span>edge sharpness over bicubic (m-2: +4.3)</span></div>
+      <div class="kpi"><b data-count="6.8" data-prefix="+" data-dec="1">+6.8</b><span>edge sharpness over bicubic (m-2: +4.3)</span></div>
       <div class="kpi"><b data-count="2.9" data-suffix="×" data-dec="1">2.9×</b><span>closer to the measured image than m-2</span></div>
-      <div class="kpi"><b data-count="11" data-dec="0">11</b><span>new world regions in the training set</span></div>
+      <div class="kpi"><b data-count="123" data-dec="0">123</b><span>Landsat scenes from 41 places in training</span></div>
     </div>
     <div class="ctas"><a class="btn" href="#demo">Open the live demo</a><a class="btn ghost" href="#portal">Try the service</a></div>
   </div>
@@ -348,10 +349,11 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
         <div class="panel hot">
           <span class="lbl">Quick comparisons</span>
           <div class="presets">
-            <button type="button" data-l="input" data-r="hc">Satellite vs ours</button>
-            <button type="button" data-l="m2" data-r="h">m-2 vs H</button>
+            <button type="button" data-l="input" data-r="kc">Satellite vs ours</button>
+            <button type="button" data-l="m2" data-r="k">m-2 vs K</button>
+            <button type="button" data-l="j" data-r="k">J vs K (scaling)</button>
             <button type="button" data-l="bicubic" data-r="m2">Bicubic vs m-2</button>
-            <button type="button" data-l="m2c" data-r="hc">Both corrected</button>
+            <button type="button" data-l="m2c" data-r="kc">Both corrected</button>
           </div>
         </div>
         <div class="panel hot source">
@@ -377,25 +379,25 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
   <div class="wrap">
     <div class="sec-head rv">
       <span class="eyebrow">Data · Landsat Collection 2 · USGS</span>
-      <h2>Real satellite data, <em>eleven regions</em>, screened</h2>
-      <p class="lede">Nothing on this page is illustrated or retouched. Every thermal image is a model output on real Landsat 8/9 data; only a colour scale is applied. For training, cloud-free summer scenes were cut into 256-pixel patches and checked automatically.</p>
+      <h2>Real satellite data, <em>123 scenes</em>, screened</h2>
+      <p class="lede">Nothing on this page is illustrated or retouched. Every thermal image is a model output on real Landsat 8/9 data; only a colour scale is applied. For training, 123 low-cloud scenes from 41 lowland places on six continents, taken in different seasons, were cut into 256-pixel patches and checked automatically.</p>
     </div>
     <div class="cards2">
       <div class="card hot rv">
-        <h3>Automatic screening by region</h3>
+        <h3>Automatic screening by place</h3>
         <div class="legend"><span><i style="background:var(--ok)"></i>Kept</span><span><i style="background:var(--warn)"></i>Flagged for review</span><span><i style="background:var(--bad)"></i>Rejected</span></div>
         <div class="regions" id="regions"></div>
         <p class="note" id="regionTotal"></p>
       </div>
       <figure class="card hot rv">
         <img class="sheet" src="assets/training_sheet_1.webp" alt="Contact sheet of screened Landsat training patches">
-        <figcaption>Part of a review sheet: numbered patches a person can scan in a minute and strike out. Patches are rejected for missing data, cloud or saturation, and flagged for stripes or noise.</figcaption>
+        <figcaption>Part of a review sheet: numbered patches a person can scan in a minute and strike out. Patches are rejected for water, cloud, shadow, snow or missing data (Landsat's own quality mask), or if 80% of the patch is very dark or very bright, and flagged for stripes, noise or squeezed contrast.</figcaption>
       </figure>
     </div>
     <div class="three" style="margin-top:22px">
       <div class="card hot rv"><span class="lbl">Source</span><h3>USGS Landsat Collection 2</h3><p class="sub">Band 10 and 11 thermal data from Landsat 8 and 9, read from public cloud archives.</p></div>
       <div class="card hot rv"><span class="lbl">The real 100 m signal</span><h3>Averaged back to the sensor grid</h3><p class="sub">USGS delivers thermal bands on a 30 m grid, though the sensor sees about 100 m. We average back to 100 m first, so the model starts from what the instrument resolved.</p></div>
-      <div class="card hot rv"><span class="lbl">Kept apart</span><h3>Test areas never trained on</h3><p class="sub">The crops in the demo were held out of training, and the surface-temperature scene was never seen by any model.</p></div>
+      <div class="card hot rv"><span class="lbl">Matched scaling</span><h3>Same brightness scaling as SDGSAT</h3><p class="sub">Each patch is stretched from its darkest to its brightest pixel, exactly like the SDGSAT training patches. With a harder stretch, model J learned to exaggerate edges; K, with matched scaling, did not.</p></div>
     </div>
   </div>
 </section>
@@ -435,7 +437,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
         <ol class="jobs" id="jobs">
           <li><span class="dot"></span><span>Find cloud-free Landsat 8/9 scene</span><small>STAC search</small></li>
           <li><span class="dot"></span><span>Average 30 m grid to 100 m sensor grid</span><small>GDAL</small></li>
-          <li><span class="dot"></span><span>Super-resolve ×4</span><small>Kelvin×4 H</small></li>
+          <li><span class="dot"></span><span>Super-resolve ×4</span><small>Kelvin×4 K</small></li>
           <li><span class="dot"></span><span>Sensor-consistency correction</span><small>20 iterations</small></li>
           <li><span class="dot"></span><span>Uncertainty layer</span><small>8 views</small></li>
           <li><span class="dot"></span><span>Package GeoTIFF</span><small>UTM</small></li>
@@ -463,7 +465,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     <div class="sec-head rv">
       <span class="eyebrow">Results · three scenes</span>
       <h2>Sharper, and <em>closer to what was measured</em></h2>
-      <p class="lede">Our models gain more edge sharpness than m-2 on every scene, including one none of them saw in training. They also drift less from the original measurement.</p>
+      <p class="lede">Our models gain more edge sharpness than m-2 on every scene, including one none of them saw in training, and drift about three times less from the original measurement. Model J shows what goes wrong when training data is scaled differently: more apparent sharpness, but also more drift.</p>
     </div>
     <div class="legend rv" id="resLegend"></div>
     <div class="cards2">
@@ -480,7 +482,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     </div>
     <div class="card hot rv" style="margin-top:22px">
       <h3>The consistency correction</h3>
-      <p class="sub">A last step adjusts the 25 m map until the simulated sensor reproduces the measured 100 m image. After it, every model's drift falls to about 0.07 and sharpness lands near +7 for all of them. The numbers converge, but the pictures do not: m-2 keeps a fine ripple pattern after correction, while our models stay clean. Halo pixels around edges after correction: 0.71% for H against 0.93% for m-2 on Band 10, and 0.89% against 1.11% on Band 11.</p>
+      <p class="sub">A last step adjusts the 25 m map until the simulated sensor reproduces the measured 100 m image. After it, every model's drift falls to about 0.07 and sharpness lands near +7 for all of them. The numbers converge, but the pictures do not: m-2 keeps a fine ripple pattern after correction, while H and K stay clean. Halo pixels around edges after correction: 0.71% for H against 0.93% for m-2 on Band 10, and 0.89% against 1.11% on Band 11. J stays slightly sharper after correction but keeps faint dark rims around bright fields.</p>
       <details class="numbers"><summary>Show all numbers</summary><div class="tbl" id="numTable"></div></details>
     </div>
   </div>
@@ -499,9 +501,11 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       <div class="step rv"><div class="code">B<small>realistic pairs</small></div><div class="body"><h3>Train on pairs that look like a real sensor</h3><p>Low-resolution inputs made with optical blur, 4×4 area averaging and sensor noise instead of bicubic.</p></div><div class="res"><span class="chip keep">Kept</span>+5.5 · drift 0.51</div></div>
       <div class="step rv"><div class="code">C·E·F<small>GAN</small></div><div class="body"><h3>Adversarial fine-tuning</h3><p>Three GAN variants. No gain on Landsat and a risk of invented texture, so this route was dropped.</p></div><div class="res"><span class="chip drop">Dropped</span>+1.5 to +4.3</div></div>
       <div class="step rv"><div class="code">D<small>half data</small></div><div class="body"><h3>Same as B with half the images</h3><p>Identical result. More of the same data will not help; data closer to Landsat will.</p></div><div class="res"><span class="chip keep">Insight</span>+5.5</div></div>
-      <div class="step rv"><div class="code">G·H·I<small>Landsat-adapted</small></div><div class="body"><h3>Teach the model on Landsat itself</h3><p>Landsat 100 m images shrunk to 400 m become extra training pairs, mixed 50/50 with SDGSAT. Variants differ in assumed sensor blur.</p></div><div class="res"><span class="chip best">Best</span>H +7.3 · I +10.0 (unseen)</div></div>
+      <div class="step rv"><div class="code">G·H·I<small>Landsat-adapted</small></div><div class="body"><h3>Teach the model on Landsat itself</h3><p>Landsat 100 m images shrunk to 400 m become extra training pairs, mixed 50/50 with SDGSAT. Variants differ in assumed sensor blur.</p></div><div class="res"><span class="chip keep">Kept</span>H +7.3 · drift 0.42</div></div>
       <div class="step rv"><div class="code">+C<small>physics</small></div><div class="body"><h3>Sensor-aware consistency correction</h3><p>Measured the Landsat blur (about 0.75 output pixels; 1.25 for the surface-temperature product) and corrected each result until it matches the measurement.</p></div><div class="res"><span class="chip keep">Kept</span>drift → 0.07</div></div>
-      <div class="step rv"><div class="code">J<small>multi-scene</small></div><div class="body"><h3>Landsat from 11 regions of the world</h3><p>Farmland, deserts, deltas and cities from four continents, screened for cloud, stripes and noise, then trained with SDGSAT.</p></div><div class="res"><span class="chip run">Training now</span>results tonight</div></div>
+      <div class="step rv"><div class="code">J<small>multi-scene</small></div><div class="body"><h3>Landsat from 11 regions of the world</h3><p>Much sharper on paper, but its Landsat patches were stretched harder than SDGSAT's, so it learned to exaggerate edges: dark rims around bright fields and 2–3× more pixels outside the satellite's range.</p></div><div class="res"><span class="chip drop">Lesson</span>+10.8 · drift 0.95</div></div>
+      <div class="step rv"><div class="code">K<small>clean data</small></div><div class="body"><h3>123 scenes, screened, scaled like SDGSAT</h3><p>Water, cloud, snow and dark/bright patches removed; same min–max scaling as SDGSAT. Matches H's quality without ever seeing the test area, so it generalises.</p></div><div class="res"><span class="chip best">Recommended</span>+6.8 · drift 0.42</div></div>
+      <div class="step rv"><div class="code">L<small>LR modelling</small></div><div class="body"><h3>Low-res inputs made like the test image</h3><p>Same data as K, but half the training inputs are put on a 30 m grid and picked back to 100 m, the way the test image was exported.</p></div><div class="res"><span class="chip run">Training now</span>results today</div></div>
     </div>
   </div>
 </section>
@@ -560,7 +564,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       <h2>Proofs of concept <em>for what comes next</em></h2>
     </div>
     <div class="three road">
-      <div class="card hot rv"><span class="lbl">Now</span><ul><li>Finish multi-scene model J and review flagged patches by hand</li><li>Compare J with H and I on all three scenes</li><li>Agree the evaluation set with the team</li></ul></div>
+      <div class="card hot rv"><span class="lbl">Now</span><ul><li>Finish model L and compare it with K</li><li>Review flagged patches by hand with the team</li><li>Agree the evaluation set and pick the release model</li></ul></div>
       <div class="card hot rv"><span class="lbl">Next</span><ul><li>Optical guidance: use Landsat's 30 m optical bands to steer thermal edges (first test works; water masking still to add)</li><li>Validate against SDGSAT-1 30 m thermal scenes taken close in time</li><li>Ship uncertainty maps with every result</li></ul></div>
       <div class="card hot rv"><span class="lbl">Later</span><ul><li>Web portal pilot with registered users and quotas</li><li>Extend to other thermal sensors, including ECOSTRESS at 70 m</li><li>Prepare methods for Copernicus LSTM</li></ul></div>
     </div>
@@ -580,8 +584,8 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 
 <script>
 (function () {
-  const COLORS = { m2: 'var(--s-m2)', h: 'var(--s-h)', b: 'var(--s-b)', i: 'var(--s-i)' };
-  const SERIES = [['m2', 'm-2 (current)', 'old PSNR'], ['h', 'H', 'H 20k'], ['b', 'B', 'B 60k'], ['i', 'I', 'I 60k']];
+  const COLORS = { m2: 'var(--s-m2)', h: 'var(--s-h)', j: 'var(--s-b)', k: 'var(--s-i)' };
+  const SERIES = [['m2', 'm-2 (current)', 'old PSNR'], ['h', 'H', 'H 20k'], ['j', 'J', 'J 60k'], ['k', 'K (recommended)', 'K 60k']];
   const SCENE_NAMES = { B10: 'Band 10', B11: 'Band 11', LST: 'Unseen scene' };
   const SOURCES = {
     B10: [['Satellite', 'Landsat 8/9, TIRS instrument'], ['Product', 'Collection 2 Level-1, Band 10 (10.9 µm), brightness temperature'], ['Area', 'Test region, UTM zone 30N, 32 × 32 km crop held out of training'], ['Processing', 'Each model run on this crop on the Harwell GPU; colour scale only']],
@@ -767,9 +771,9 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
 
   function init(D) {
     const scenes = D.scenes;
-    let cur = scenes.find(s => s.key === 'LST') || scenes[0], zoom = false, split = 50, selL = 'input', selR = 'hc';
+    let cur = scenes.find(s => s.key === 'LST') || scenes[0], zoom = false, split = 50, selL = 'input', selR = 'kc';
     const tabs = $('sceneTabs'), viewer = $('viewer');
-    const order = ['input', 'bicubic', 'm2', 'm2c', 'b', 'bc', 'h', 'hc', 'i', 'ic', 'j30', 'j30c', 'j', 'jc'];
+    const order = ['input', 'bicubic', 'm2', 'm2c', 'b', 'bc', 'h', 'hc', 'i', 'ic', 'j', 'jc', 'k', 'kc', 'l', 'lc'];
     scenes.forEach(s => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.textContent = SCENE_NAMES[s.key] || s.title;
@@ -777,7 +781,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       s._tab = b; tabs.appendChild(b);
     });
     function options(sel, val) {
-      const imgs = cur.images.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      const imgs = cur.images.filter(i => order.includes(i.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       sel.innerHTML = imgs.map(i => `<option value="${i.id}">${i.label}</option>`).join('');
       sel.value = imgs.some(i => i.id === val) ? val : imgs[0].id; return sel.value;
     }
@@ -813,7 +817,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     viewer.addEventListener('pointercancel', () => drag = false);
     $('handle').addEventListener('keydown', ev => { if (ev.key === 'ArrowLeft') { setSplit(split - 5); ev.preventDefault(); } if (ev.key === 'ArrowRight') { setSplit(split + 5); ev.preventDefault(); } });
     setSplit(50); render(true);
-    window.__openScene = (k) => { const s = scenes.find(x => x.key === k); if (s) { cur = s; selL = 'input'; selR = 'hc'; zoom = false; render(true); $('selL').value = selL; $('selR').value = selR; } };
+    window.__openScene = (k) => { const s = scenes.find(x => x.key === k); if (s) { cur = s; selL = 'input'; selR = 'kc'; zoom = false; render(true); $('selL').value = selL; $('selR').value = selR; } };
 
     /* results */
     legend($('resLegend'), SERIES); legend($('diLegend'), [SERIES[0], SERIES[1]]);
@@ -833,7 +837,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
     });
 
     /* regions */
-    const NAMES = { paris_beauce: 'Paris basin', spain_castile: 'Castile, Spain', po_valley: 'Po Valley, Italy', netherlands: 'Netherlands', bavaria: 'Bavaria, Germany', nile_delta: 'Nile Delta, Egypt', phoenix: 'Phoenix, USA', central_valley: 'Central Valley, USA', punjab: 'Punjab', beijing_plain: 'North China Plain', murray_basin: 'Murray Basin, AU' };
+    const NAMES = { paris_beauce: 'Paris basin', castile: 'Castile', madrid: 'Madrid', guadalquivir: 'Guadalquivir', po_valley: 'Po Valley', netherlands: 'Netherlands', bavaria: 'Bavaria', lower_saxony: 'Lower Saxony', hungarian_plain: 'Hungarian Plain', wallachia: 'Wallachia', ukraine_steppe: 'Ukraine steppe', mazovia: 'Mazovia', jutland: 'Jutland', nile_delta: 'Nile Delta', gezira: 'Gezira, Sudan', kano: 'Kano, Nigeria', highveld: 'Highveld, SA', mesopotamia: 'Mesopotamia', tabuk_pivots: 'Tabuk pivots', punjab: 'Punjab', delhi: 'Delhi', ganges_plain: 'Ganges Plain', beijing_plain: 'North China Plain', kanto: 'Kanto, Japan', central_thailand: 'Central Thailand', kazakh_steppe: 'Kazakh steppe', fergana: 'Fergana Valley', phoenix: 'Phoenix', central_valley: 'Central Valley', iowa: 'Iowa', kansas: 'Kansas', texas_high_plains: 'Texas High Plains', dallas: 'Dallas', houston: 'Houston', bajio: 'Bajío, Mexico', pampas: 'Pampas', mato_grosso: 'Mato Grosso', sao_paulo: 'São Paulo', murray_basin: 'Murray Basin', darling_downs: 'Darling Downs', wheatbelt: 'WA Wheatbelt' };
     const S = D.screening || {}, maxT = Math.max(1, ...Object.values(S).map(v => v.keep + v.flag + v.reject));
     let tk = 0, tf = 0;
     const regions = $('regions');
@@ -841,7 +845,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       tk += v.keep; tf += v.flag; const tot = v.keep + v.flag + v.reject, w = (x) => (x / maxT * 100) + '%';
       return `<div class="region"><span>${NAMES[k] || k}</span><span class="bar" title="${v.keep} kept, ${v.flag} flagged, ${v.reject} rejected">${v.keep ? `<i style="width:${w(v.keep)};background:var(--ok)"></i>` : ''}${v.flag ? `<i style="width:${w(v.flag)};background:var(--warn)"></i>` : ''}${v.reject ? `<i style="width:${w(v.reject)};background:var(--bad)"></i>` : ''}</span><span class="n">${v.keep}/${tot}</span></div>`;
     }).join('');
-    $('regionTotal').textContent = `${tk} patches kept automatically and ${tf} flagged for a person to check, from ${Object.keys(S).length} regions.`;
+    $('regionTotal').textContent = `${tk.toLocaleString('en-GB')} patches kept automatically and ${tf} flagged for a person to check, from ${Object.keys(S).length} places.`;
     if (!reduce && 'IntersectionObserver' in window && regions.getBoundingClientRect().top > innerHeight) {
       regions.classList.add('pre');
       const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { regions.classList.remove('pre'); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
@@ -863,7 +867,7 @@ footer b { color: var(--fg); font-weight: 600; display: block; }
       const next = () => {
         if (i > 0) jobs[i - 1].className = 'done';
         if (i === jobs.length) {
-          $('resIn').src = `assets/${key}/input.webp`; $('resOut').src = `assets/${key}/hc.webp`; $('result').hidden = false;
+          $('resIn').src = `assets/${key}/input.webp`; $('resOut').src = `assets/${key}/kc.webp`; $('result').hidden = false;
           $('openDemo').dataset.k = key;
           used = Math.min(10, used + 1); $('quotaTxt').textContent = `${used} of 10 maps used`; $('quotaBar').style.width = used * 10 + '%';
           busy = false; $('runBtn').disabled = used >= 10; return;
